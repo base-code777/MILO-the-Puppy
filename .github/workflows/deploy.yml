@@ -1,0 +1,59 @@
+name: Unpack Zip and Deploy to GitHub Pages
+
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+
+      - name: Unpack zip file
+        run: |
+          mkdir -p site_build
+          ZIP_FILE=$(ls *.zip | head -n 1)
+          unzip -q "$ZIP_FILE" -d site_build
+          # If the zip had a single wrapper folder inside, move its contents up
+          INNER_DIR=$(find site_build -mindepth 1 -maxdepth 1 -type d)
+          COUNT=$(find site_build -mindepth 1 -maxdepth 1 | wc -l)
+          if [ "$COUNT" -eq 1 ] && [ -n "$INNER_DIR" ]; then
+            mv "$INNER_DIR"/* site_build/
+            rmdir "$INNER_DIR"
+          fi
+
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: './site_build'
+
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
