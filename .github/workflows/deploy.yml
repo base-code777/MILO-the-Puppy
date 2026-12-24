@@ -1,4 +1,4 @@
-name: Unpack Zip and Deploy to GitHub Pages
+name: Deploy Game to GitHub Pages
 
 
 on:
@@ -15,11 +15,11 @@ permissions:
 
 concurrency:
   group: "pages"
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 
 jobs:
-  build-and-deploy:
+  deploy:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -29,25 +29,40 @@ jobs:
         uses: actions/checkout@v4
 
 
-      - name: Unpack zip file
+      - name: Extract zip and locate game root
         run: |
-          mkdir -p site_build
-          ZIP_FILE=$(ls *.zip | head -n 1)
-          unzip -q "$ZIP_FILE" -d site_build
-          # If the zip had a single wrapper folder inside, move its contents up
-          INNER_DIR=$(find site_build -mindepth 1 -maxdepth 1 -type d)
-          COUNT=$(find site_build -mindepth 1 -maxdepth 1 | wc -l)
-          if [ "$COUNT" -eq 1 ] && [ -n "$INNER_DIR" ]; then
-            mv "$INNER_DIR"/* site_build/
-            rmdir "$INNER_DIR"
+          rm -rf extracted site_build
+          mkdir -p extracted site_build
+
+
+          ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "No zip file found in repository"
+            exit 1
           fi
 
 
-      - name: Setup Pages
+          unzip -oq "$ZIP_FILE" -d extracted
+
+
+          # Find the folder containing index.html (handles single or double nested folders)
+          INDEX_PATH=$(find extracted -name "index.html" | head -n 1)
+          if [ -z "$INDEX_PATH" ]; then
+            echo "Error: index.html was not found anywhere inside the zip file."
+            exit 1
+          fi
+
+
+          GAME_ROOT=$(dirname "$INDEX_PATH")
+          cp -r "$GAME_ROOT"/. site_build/
+          touch site_build/.nojekyll
+
+
+      - name: Configure Pages
         uses: actions/configure-pages@v5
 
 
-      - name: Upload artifact
+      - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: './site_build'
